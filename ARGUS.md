@@ -1,144 +1,255 @@
 # ARGUS — Autonomous Crew Medical Console
 
-**NASA Space Apps Challenge 2026 · Team SpaceRangers · License: Apache 2.0**
+**NASA Space Apps Challenge 2026 · Team SpaceRangers · Apache 2.0**
 
-> *ARGUS is a hackathon software prototype evaluated on simulated data. It is not a medical device and has not been clinically validated.*
+> ARGUS is a hackathon software prototype evaluated on simulated data. It is not a medical device, does not diagnose illness, gives no medication or dosing advice, and has not been clinically validated.
 
-### Quick Links
+## Quick links
 
 | Resource | Link |
-| --- | --- |
-| **Live Web Console (Zero Server Calls)** | https://argus-delta-gules.vercel.app |
-| **Final Pitch Slide Deck (PDF — View in Browser)** | [ARGUS — Space Apps 2026 Pitch.pdf](https://github.com/Maazin2007/ARGUS/blob/presentation/presentations/ARGUS%20%E2%80%94%20Space%20Apps%202026%20Pitch.pdf) |
-| **Final Pitch Slide Deck (Editable `.pptx`)** | [Download ARGUS — Space Apps 2026 Pitch.pptx](https://github.com/Maazin2007/ARGUS/raw/presentation/presentations/ARGUS%20%E2%80%94%20Space%20Apps%202026%20Pitch.pptx) |
-| **GitHub Repository (`main`)** | https://github.com/Maazin2007/ARGUS |
-| **Evaluation Protocol & Full Results** | [plan/EVALUATION.md](https://github.com/Maazin2007/ARGUS/blob/main/plan/EVALUATION.md) · [results/summary.md](https://github.com/Maazin2007/ARGUS/blob/main/results/summary.md) · [results/sensitivity.md](https://github.com/Maazin2007/ARGUS/blob/main/results/sensitivity.md) |
+|---|---|
+| Live web console | [argus-delta-gules.vercel.app](https://argus-delta-gules.vercel.app/) |
+| Final pitch deck, PDF | [View in browser](https://github.com/Maazin2007/ARGUS/blob/presentation/presentations/ARGUS%20%E2%80%94%20Space%20Apps%202026%20Pitch.pdf) |
+| Final pitch deck, editable PowerPoint | [Download `.pptx`](https://github.com/Maazin2007/ARGUS/raw/presentation/presentations/ARGUS%20%E2%80%94%20Space%20Apps%202026%20Pitch.pptx) |
+| Source repository | [Maazin2007/ARGUS](https://github.com/Maazin2007/ARGUS) |
+| Evaluation protocol | [EVALUATION.md](https://github.com/Maazin2007/ARGUS/blob/main/plan/EVALUATION.md) |
+| Evaluation results | [Scenario summary](https://github.com/Maazin2007/ARGUS/blob/main/results/summary.md) · [Fever trace](https://github.com/Maazin2007/ARGUS/blob/main/results/fever.md) · [Sensitivity grid](https://github.com/Maazin2007/ARGUS/blob/main/results/sensitivity.md) |
 
----
-
-## 1. High-Level Summary
+## The mission problem
 
 > **On the way to Mars, the doctor is minutes away in each direction. ARGUS is for that gap.**
 
-ARGUS is an on-board browser application that helps astronauts assess their own health when Earth is too far away to ask in real time. Crewmembers log six indicators—by hand or via browser CSV/JSON sensor import—and receive a plain-language status, explanation, and five-section reference card for each. Reference ranges shift with the spaceflight environment and mission day (`Stahn et al. 2017` for core temperature; `Norsk et al. 2015` for blood pressure), an outlier-resistant personal baseline flags sustained changes across three consecutive readings, a 7-day handover report packages alerts for the Crew Medical Officer and Mission Control, and a red emergency mode walks a responder through a collapse with logged break-the-glass vitals access. We tested the status engine across five scenarios and 100 random seeds per scenario plus a pre-registered 2,000-run sensitivity grid, publishing both average and worst-case performance.
+Crewmembers may need to understand a reading and begin a response before Earth can reply. A one-way crewed-Mars communication delay varies with trajectory and can reach roughly 22 minutes. [NASA Technical Report 20220013418](https://ntrs.nasa.gov/citations/20220013418)
 
----
+ARGUS is a browser-based prototype for that workflow. It accepts a health reading, applies visible configured rules, explains the result, provides source-labelled guidance, records emergency steps, and prepares a structured handover for the Crew Medical Officer or ground team.
 
-## 2. The Problem & Mission Context
+The prototype also explores a second problem: Earth reference ranges may not describe some changes observed during long-duration spaceflight. It therefore distinguishes a fixed critical threshold from a reference range that can be adjusted for selected mission contexts. This demonstrates an engineering approach; it does not establish a clinically validated Mars-health protocol.
 
-1. **Communication delay eliminates live Earth triage:** The published microgravity CPR guideline (`Hinkelbein et al. 2020`) cites a one-way Mars communication delay of **3 to 23 minutes**. Calling Mission Control and waiting for a flight surgeon to reply can take nearly three-quarters of an hour.
-2. **Astronauts are not physicians:** In a non-medical crew, a vital reading alone (`37.4 °C`, `108/71 mmHg`) does not tell the crewmember how to measure accurately, why spaceflight alters it, what self-care applies, or when to escalate.
-3. **Earth reference ranges cry wolf in flight:** Microgravity alters resting astronaut physiology—core body temperature rises (`+1.01 °C` over 75 flight days, `Stahn et al. 2017`) while ambulatory blood pressure falls (`−8 mmHg` systolic / `−9 mmHg` diastolic over 85 flight days, `Norsk et al. 2015`). Static Earth bounds flag healthy flight readings daily, driving alarm fatigue.
-4. **Why deterministic rules instead of opaque ML or cloud servers:** Data from a few dozen astronauts is too small for reliable black-box clinical prediction, and an isolated crew needs an auditable reason behind every alert with zero external server dependency.
+## Solution overview
 
----
+### Shared crew console
 
-## 3. Solution Overview & Capabilities
+ARGUS models one console used by five fictional crew roles: Commander, Pilot, two Mission Specialists, and Crew Medical Officer.
 
-### Core Workflows
+- Each person selects their crew profile before using the console.
+- Profiles have separate browser-local readings and check-ins.
+- The crew overview ordinarily shows a status word and last-reading day rather than numerical readings.
+- Emergency mode can show a patient's rescue vitals. Opening a full record is logged in the interface.
 
-- **Shared Crew Console (`/`):** One ship-board browser console. Each crewmember taps their own profile (MS1, Pilot, MS2, CMO) to view their own history, sparklines, and status badges. Crewmates only see a status word (`Within range`, `Needs review`, `Critical`, `Unknown`) and last reading day—surfacing critical states or missed check-ins without exposing private numbers. *(No browser password is used because client-side JS cannot keep secrets from DevTools; privacy rests on minimal exposure and logged break-the-glass access.)*
-- **Six Health Indicators & Device Import (`/check-in`):** Tracks Heart Rate (`bpm`), Body Temperature (`°C`), Blood Pressure (`mmHg`), Blood Glucose (`mg/dL`), Sleep Duration (`h`), and Mood (`1–5`), either via step-by-step manual entry or browser-side CSV/JSON sensor packet parsing (`src/lib/deviceImport.ts`) with reading provenance (`Typed in check-in`, `Device import`, `Demo profile`).
-- **Four Accessible Statuses:** `Within range` (`✓` Green), `Needs review` (`▲` Amber), `Critical` (`■` Red), and `Unknown` (`?` Grey)—always rendered together as **word + symbol + colour**. Any missing, invalid, malformed, or stale (`> 48 hours`) input becomes `Unknown`, never `Green`.
-- **Five-Section Indicator Cards (`/indicator/[id]`):** Interactive SVG strip chart showing Earth range, space-adjusted range, and 14-day personal baseline bands beside a structured reference card (*How to measure*, *Why it matters*, *What spaceflight does*, *What you can do*, *When to escalate*).
-- **Feel vs. Data & Combined Checks:** Flags disagreements between objective vitals and self-reported status (e.g., rating `4–5` while indicators need review, or rating `1–2` while all vitals are green) and combined patterns such as short sleep paired with low mood.
-- **7-Day Handover Report (`/handover`):** Packages mission day, simulated light delay, flagged indicators, and check-in history into a printable summary and copyable JSON telemetry bundle for the Crew Medical Officer and ground.
-- **Red Emergency Mode (`/emergency`):** Triggered from any crew row or header pill on a chest-pain collapse scenario. Asks who is responding, shows rescue vitals first with one-tap **logged break-the-glass** full-record access, walks `Y/N` keyboard-accessible checks with a live UTC step log, displays an elapsed timer, provides microgravity CPR methods anchored to `Hinkelbein et al. 2020` (`Evetts-Russomano`, `Reverse-Bear-Hug`, `Handstand on CMRS`, electrical isolation), and builds a copyable ground emergency packet without falsely claiming live transmission.
+This is an interface-level privacy pattern for the demo. It is not authentication, encryption, a tamper-resistant audit trail, or a complete medical-record access-control system.
 
-### Ordered Rule Engine (`src/lib/status.ts`)
+### Six indicators and structured data
 
-1. **Input & Freshness Gate:** Validate numeric sanity bounds and check staleness (`> 48 h` → `Unknown`, never `Green`).
-2. **Fixed Critical Limits:** Check hard upper/lower critical ceilings (`38.5 °C` fever, `40 bpm` bradycardia, `180/120 mmHg` hypertensive crisis, `< 54` or `> 250 mg/dL` glucose) → `Critical`. **Nothing ever shifts a critical limit.**
-3. **Environment & Mission-Day Reference Adjustment:** Shift normal bounds linearly over mission days toward published ISS shifts (`+1.01 °C` temp upper bound over 75 days → `38.21 °C`; `−8/−9 mmHg` BP over 85 days) when in `station` or `marsTransit` → `Needs review` if outside.
-4. **Outlier-Resistant Personal Baseline (`src/lib/baseline.ts`):** Compute rolling 14-day `Median ± max(floor, 3 × MAD)` across 5–10 prior non-outlier readings so a single typo/outlier cannot corrupt the baseline, and require **3 consecutive deviations** to trigger `Needs review`.
+| Indicator | Current context in the prototype | Unit |
+|---|---|---|
+| Heart rate | Resting | bpm |
+| Body temperature | Resting | °C |
+| Blood pressure | Resting, evaluated as systolic and diastolic values | mmHg |
+| Blood glucose | Fasting or after a meal | mg/dL |
+| Sleep duration | Overnight | h |
+| Mood | Self-rating | 1–5 |
 
----
+Each check-in also includes an overall self-rating. It is separate from the mood indicator and can prompt a review if how someone feels conflicts with available readings.
 
-## 4. Architecture & Data Flow
+A reading is a structured record containing its indicator, value or blood-pressure pair, unit, timestamp, context, mission day, environment, simulation flag, and provenance. ARGUS does not train a medical model or analyse unstructured clinical notes.
 
-ARGUS runs **100% client-side** in Next.js, React, and TypeScript (`localStorage`, zero backend server, zero database, zero outbound telemetry requests), styled with CSS tokens and Tailwind, with a `Three.js` 6-site body figure (and automatic 2D wireframe canvas fallback). Pure rule modules in `src/lib/` and threshold/copy JSONs in `src/data/` are guarded by **150 automated tests** (`tests/`) enforcing input validation, status determinism, colour-token consistency, and source provenance labels.
+### Check-in and device import
+
+Users enter readings one step at a time, with measurement help, or import supported CSV or JSON files. Imported rows use a defined schema with fields including `timestamp`, `indicator`, `context`, `value`, `systolic`, and `diastolic`.
+
+The importer applies the same numeric checks as typed entry and checks supported indicators and contexts, explicit time zones, mission dates, duplicate identifiers, and a 500-row demo cap. Mood is entered through check-in because it is a self-rating.
+
+File import is not live sensor integration. A real connection would require device protocols, calibration, clock and unit handling, connection-loss behaviour, and hardware testing.
+
+### Explainable statuses
+
+Every status is displayed as a word, symbol, colour, and plain-language reason.
+
+| Status | Meaning in ARGUS |
+|---|---|
+| **Within range** | No configured check fired for the assessed reading. This does not establish that the person is healthy. |
+| **Needs review** | A configured reference-range or sustained-baseline check fired. This does not diagnose a condition. |
+| **Critical** | A configured fixed critical limit fired. |
+| **Unknown** | The available supported data or rules do not support a current assessment, such as when a reading is missing, stale, or has an unsupported context. |
+
+## Rule engine
+
+`getStatus` in `src/lib/status.ts` applies rules in this order:
+
+1. Is there a matching configured rule and is the reading current enough to assess?
+2. Does it cross a configured fixed critical limit?
+3. Does the rule have a reference range?
+4. Is it outside the adjusted reference range?
+5. Is it the third consecutive reading outside an enabled personal baseline?
+6. Otherwise, return Within range.
+
+Blood-pressure components are evaluated independently; the more severe result is returned.
+
+### Environment and mission-day adjustment
+
+For selected rules, ARGUS uses the transparent demo calculation:
+
+`adjusted boundary = Earth boundary + shift × min(mission day / ramp days, 1)`
+
+Only the boundary in the direction of the shift moves. Configured critical limits do not move.
+
+The temperature adjustment is informed by Stahn et al. (2017), and the blood-pressure adjustment by Norsk et al. (2015). The linear ramp, Mars-transit application, and several values are labelled demo parameters because those publications do not validate a universal Mars range or every measurement method.
+
+### Personal baseline
+
+For indicators with baseline support, ARGUS derives a personal band using the median and median absolute deviation (MAD). This reduces the influence of an isolated extreme value compared with a simple average.
+
+The current demo settings require at least five accepted prior readings, consider at most ten recent readings in a fourteen-day window, and flag three consecutive departures from the band. These are engineering demo parameters, not clinically validated operating rules. Sleep duration and mood currently have neither a spaceflight adjustment nor a personal baseline.
+
+## Guidance, handover, and emergency mode
+
+### Indicator guidance
+
+Each indicator page includes a trend chart and a five-part reference card:
+
+1. How to measure
+2. Why it matters
+3. What spaceflight may change
+4. What the user can do
+5. When to escalate
+
+Every medical number or instruction is intended to have an opened source or an explicit `demo parameter` / `Demo copy` label. Source labels provide traceability; they do not establish clinical appropriateness by themselves.
+
+### Seven-day handover
+
+The handover page assembles available readings, non-green statuses, explanations, and recent self-ratings over seven mission days. It can prepare printable output or a JSON packet for copying or export.
+
+ARGUS prepares information for a handover. It does not implement spacecraft communications, a ground receiver, delivery acknowledgement, or proof that a report was sent.
+
+### Emergency workflow
+
+Emergency mode uses a short, source-labelled question-and-instruction tree for a crewmember who is unwell or has collapsed. It records answers and timing as an action log. The tree identifies publication-backed content as `Published` and team-written material as `Demo copy`.
+
+The microgravity CPR branch references Hinkelbein et al. (2020). The app deliberately does not add a CPR rate, depth, or medication instruction from memory. It also states that the guideline covers weightlessness and that CPR has not been performed on a person during spaceflight.
+
+Recording **DONE** means the listed action was recorded as completed. It does not mean the emergency is resolved. An **UNABLE** answer means that the action was not completed and must remain visible in the handover log.
+
+Emergency content is not a complete medical protocol. Durable emergency-session recovery after browser refresh and robust failure isolation require further work.
+
+## Architecture and data flow
+
+ARGUS uses Next.js, React, and TypeScript. It has no deployed application API server or database. Demo records are stored in browser local storage; Vercel hosts the web application.
 
 ```mermaid
 flowchart LR
-  IN["Manual Check-in or CSV/JSON Import"] --> VAL["validate.ts & readingValidation.ts"]
-  VAL --> LS["Browser localStorage (On-Board Only)"]
-  LS --> ENG["getStatus (status.ts + baseline.ts + indicators.json)"]
-  ENG --> |"Word + Symbol + Colour"| UI["Console Screens (Dashboard, Indicator, Check-in)"]
-  ENG --> HO["7-Day Handover & Ground JSON (/handover)"]
-  CREW["Crew Board Statuses"] --> EM["Emergency Mode (/emergency: Logged Break-the-Glass + CPR Tree)"]
+  INPUT[Manual check-in or CSV/JSON import] --> VALIDATE[Entry and import validation]
+  VALIDATE --> ENGINE[getStatus, baseline and rules]
+  ENGINE --> UI[Dashboard, check-in and indicator screens]
+  ENGINE --> HANDOVER[Seven-day handover packet]
+  CREW[Crew board] --> EMERGENCY[Emergency decision tree and action log]
+  INPUT --> STORAGE[Browser local storage]
+  STORAGE --> ENGINE
 ```
 
-### Routes
+| Layer | Responsibility |
+|---|---|
+| `src/app/` and `src/components/` | Routes, screens, charts, body map and controls |
+| `src/lib/` | Validation, status rules, baselines, storage, imports, handover and emergency logic |
+| `src/data/` | Source-labelled rules, guidance, crew configuration, environments, emergency content, and seeded data |
+| `scripts/` and `results/` | Deterministic data generation and simulated-evaluation outputs |
+| `tests/` | Logic, data, emergency-routing and evaluation-regression checks |
+
+Browser-local storage avoids sending health records to a project database, but it can be unavailable, cleared, corrupted, or accessed by a person using the same browser profile. It should not be described as encrypted or as a complete privacy solution.
+
+## Routes
 
 | Screen | Route | Purpose |
-| --- | --- | --- |
-| Dashboard | `/` | Crew board selector, 6 indicators, 14-day sparklines, interactive 3D/wireframe body map, Earth / Station / Mars environment toggle |
-| Check-in & Device Import | `/check-in` | Step-by-step measurement entry, measurement help, sample/custom CSV & JSON device import, feel-vs-data check |
-| Indicator Detail | `/indicator/[id]` | SVG strip chart with Earth, adjusted, and personal baseline bands plus 5-section reference card |
-| Handover Report | `/handover` | 7-day Crew Medical Officer summary and ground telemetry JSON packet |
-| Emergency | `/emergency` | Role selection, rescue vitals, logged full-record unlock, Y/N triage tree, microgravity CPR steps, ground message builder |
-| Alert Benchmark | `/alerts` | Interactive 5-scenario simulator and 100-seed trace viewer powered by the live `getStatus` engine |
+|---|---|---|
+| Dashboard | `/` | Crew overview, six indicators, trends, body map and environment selection |
+| Check-in and import | `/check-in` | Step-by-step entry, measurement help, and CSV/JSON import |
+| Indicator detail | `/indicator/[id]` | Trend chart, ranges, baseline, and source-labelled guidance |
+| Handover report | `/handover` | Seven-day summary and JSON handover packet |
+| Emergency | `/emergency` | Patient/responder selection, rescue vitals, action log, and emergency-message preparation |
+| Alert test | `/alerts` | Simulated scenario results generated through the production status engine |
 
----
+## Simulated evaluation
 
-## 5. Alert Evaluation & Pre-Registered Benchmark (`npm run evaluate`)
+ARGUS evaluates three rule configurations through the same `getStatus` function used by the dashboard:
 
-All benchmarks run the exact same `getStatus` function used by the live UI across five simulated scenarios (`100` consecutive seeds each, generated deterministically with `mulberry32`) plus a pre-registered `2,000`-run sensitivity grid (`results/summary.md`, `results/fever.md`, `results/sensitivity.md`, `plan/EVALUATION.md`).
+| Method | Environment | Earlier reading history |
+|---|---|---|
+| Earth range only | Earth | None |
+| Adjusted range | Scenario environment | None |
+| Adjusted range and baseline | Scenario environment | Earlier scenario readings |
 
-### Five-Scenario Headline Results (Frozen Seed & 100 Seeds: Mean / Worst)
+Five simulated scenarios run with one frozen seed and 100 deterministic seeds each: slow-onset fever, one odd reading, sudden spike, creeping sleep debt, and falling mood. A pre-registered sensitivity grid adds 20 settings with 100 seeds per setting, for 2,000 additional runs.
 
-| Scenario | Method | First amber | First red | Missed | False alerts | 100-seed first amber (mean / worst) | 100-seed false amber (mean / worst) |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| **Slow-onset fever** *(30d @ `37.4±0.1 °C`, then `+0.15 °C/d`)* | Earth range only | Day 0 | Day 7 | 0 | **30** | `0 / 0` | `30 / 30` |
-| **Slow-onset fever** | Adjusted range | Day 5 | Day 7 | 5 | **0** | `5.3 / 6` | `0 / 0` |
-| **Slow-onset fever** | **Adjusted range + baseline** | **Day 3** | **Day 7** | **3** | **0** | **`3.84 / 5`** | **`0 / 0`** |
-| **Single odd reading** *(one `+0.5 °C` glitch)* | Earth range only | none | none | 0 | **40** | none | `40 / 40` |
-| **Single odd reading** | Adjusted range | none | none | 0 | **0** | none | `0 / 0` |
-| **Single odd reading** | **Adjusted range + baseline** | **none** | **none** | **0** | **0** | **none** | **`0 / 0`** |
-| **Sudden spike** *(`+1.6 °C` on onset day)* | Earth / Adjusted / Both | none | Day 0 | 0 | 30 / 0 / 0 | none | `30 / 30` (Earth), `0 / 0` |
-| **Creeping sleep debt** *(`7.6 h`, `−0.15 h/night`)* | All three methods | Day 5 | none | 5 | 0 | `3.78 / 5` | `0 / 0` |
-| **Falling mood** *(`4`, `−0.25/day`)* | All three methods | Day 5 | none | 5 | 0 | `5.27 / 7` | `0 / 0` |
+### Slow-onset fever example
 
-### Pre-Registration Audit Trail & Sensitivity Grid (2,000 Runs)
+The frozen fever scenario assumes thirty ordinary Mars-transit days followed by a gradual temperature rise.
 
-To prove predictions were not tuned after seeing outcomes, key files were committed in Git before the code that tested them (`plan/EVALUATION.md`, Section 5):
+| Method | False amber alerts before onset | First amber after onset | First critical after onset |
+|---|---:|---:|---:|
+| Earth range only | 30 | Day 0 | Day 7 |
+| Adjusted range | 0 | Day 5 | Day 7 |
+| Adjusted range plus baseline | 0 | Day 3 | Day 7 |
 
-| Commit (15 Nov 2026 CST) | Hash | Verified Order |
-| --- | --- | --- |
-| Temperature adjustment fix (moves upper bound only) | `d2e484c` | Fix predated alert benchmark |
-| `scripts/scenarios/fever.json` + 4 expectations + `0.3 °C` baseline floor | `10e27ba` | Scenario & predictions committed before `scripts/evaluate.ts` |
-| `scripts/evaluate.ts` & frozen fever results | `81983c1` | Results generated after predictions (`fever.json` results unchanged since) |
-| Remaining 4 scenarios (`typo`, `spike`, `sleepDebt`, `moodDrop`) + results | `5497197` | Expectations written before first run, committed together (reported transparently, not claimed pre-registered) |
-| `scripts/scenarios/sensitivity.json` (20-point grid & 7 predictions `P1–P7`) | `6c665d2` | Grid & predictions committed before sensitivity runner code |
-| Sensitivity runner code & `results/sensitivity.*` (2,000 runs) | `68e5869` | Predictions `P1–P7` evaluated automatically with zero edits to `sensitivity.json` |
+Across 100 fever seeds, mean first amber was 5.3 days for adjusted range and 3.84 days for adjusted range plus baseline. The Earth-only method was already amber in the scenario's ordinary period, so its earlier alert does not distinguish fever onset.
 
-**Sensitivity Verdict (`5 of 7` predictions met, `plan/EVALUATION.md` Section 8):**
-- **What held (`P1, P2, P3, P4, P7`):** Across all 20 settings (`noise 0.05–0.3 °C × rise 0.05–0.3 °C/day`), the adjusted range produced `0` false alerts (`P1`), adjusted + baseline averaged `0` false alerts up to noise `0.2` and `0.03` at noise `0.3` (`P2`), baseline was never slower than range alone (`P4`), and the critical red day never shifted (`P7`).
-- **What failed (`P5, P6`) — published openly as our weak spot:** Very slow fevers (`+0.05 °C/day`, totaling `+0.5 °C` over 10 days) never reach the `38.21 °C` ceiling, and the baseline caught them in `100/100` seeds at noise `0.05` but only `33/100` at noise `0.1` and `22/100` at `0.2–0.3` (below our >50% prediction `P5`). `P6` missed at `0.3 °C/day` (`0.13` days lead vs `0`).
+The results show reproducible software behaviour under team-selected assumptions. They do **not** establish clinical sensitivity, specificity, patient outcomes, or real-world false-alert rates. The adjusted methods leave early simulated fever readings green, and the sensitivity results identify very slow fever patterns as a weak case.
 
----
+The fever scenario and its expectations were committed before its evaluator. The sensitivity grid was also committed before its runner. The other four scenario expectations were committed with their results, so they are reported transparently but are not presented as pre-registered evidence.
 
-## 6. Space Agency Resources & Full Provenance (`plan/SOURCES.md`)
+## Research and provenance
 
-Every medical threshold, adjustment, card, and emergency instruction traces either to an opened source below (tested automatically by `tests/`) or to an explicit `"demo parameter"` / `"Demo copy"` label.
+| Source | Use in ARGUS |
+|---|---|
+| [NASA Human Research Program risks](https://www.nasa.gov/hrp/risks/) | Background for spaceflight effects in guidance cards |
+| [Stahn et al. 2017](https://doi.org/10.1038/s41598-017-15560-w) | Temperature-shift research informing the prototype adjustment |
+| [Norsk et al. 2015](https://doi.org/10.1113/jphysiol.2014.284869) | Ambulatory blood-pressure research informing the prototype adjustment |
+| [Hinkelbein et al. 2020](https://doi.org/10.1186/s13049-020-00793-y) | Microgravity CPR methods and electrical-isolation guidance |
+| American Heart Association, NIDDK, CDC, and other sources | Selected indicator ranges and guidance, recorded in the source register |
 
-### Published Sources
+The full [source register](https://github.com/Maazin2007/ARGUS/blob/main/plan/SOURCES.md) identifies each configured source and every explicit demo parameter.
 
-| Source | Used For |
-| --- | --- |
-| **NASA Space Apps 2026 Challenge Page & Video** | Mission scope & chest-pain collapse emergency scenario |
-| **NASA Human Research Program: 5 Hazards & Risks of Human Spaceflight** ([nasa.gov/hrp/risks](https://www.nasa.gov/hrp/risks/)) | "What spaceflight does" guidance across indicators |
-| **NASA Human Research Roadmap: Risk of Orthostatic Intolerance** | Fluid and electrolyte countermeasure guidance |
-| **NASA HRP: Altered Nutrition / Sleep Loss / Behavioral Conditions** | Microgravity metabolic, circadian, and confinement context |
-| **Stahn et al. (2017)**, *Scientific Reports*, [doi:10.1038/s41598-017-15560-w](https://doi.org/10.1038/s41598-017-15560-w) | Core body temperature shift (`+1.01 °C` over 75 mission days) |
-| **Norsk et al. (2015)**, *Journal of Physiology*, [doi:10.1113/jphysiol.2014.284869](https://doi.org/10.1113/jphysiol.2014.284869) | 24-h ambulatory blood pressure shift (`−8 mmHg` systolic / `−9 mmHg` diastolic, days 85–192 in 8 ISS astronauts) |
-| **Hinkelbein et al. (2020)**, *Scand J Trauma Resusc Emerg Med*, [doi:10.1186/s13049-020-00793-y](https://doi.org/10.1186/s13049-020-00793-y) | Microgravity CPR guideline (`Published` Step `a3`: Evetts-Russomano, Reverse-Bear-Hug, Handstand on CMRS, defibrillator electrical isolation) |
-| **Institute of Medicine (2001)**, *Safe Passage*, Ch. 1 & 6 | Autonomous exploration care & longitudinal baseline monitoring rationale |
-| **American Heart Association (AHA)** | Resting HR (`60–100 bpm`), upper normal BP (`119/79 mmHg`), hypertensive crisis critical limits (`> 180 / > 120 mmHg`) |
-| **NIDDK & ADA Standards of Care** | Fingerstick glucose fasting (`≤ 99 mg/dL`) & post-load (`≤ 139 mg/dL`), Level-1 alert (`< 70 mg/dL`), Level-2 critical (`< 54 mg/dL`) |
-| **CDC (`About Sleep`) & MedlinePlus** | Adult sleep minimum (`≥ 7 h / 24 h`) and resting temperature measurement guidance |
+## Safety boundaries and current limitations
 
-### Explicitly Labelled Demo Parameters
+ARGUS does not diagnose, prescribe medication, or replace trained judgement. Green means no configured rule fired for the assessed reading; it does not mean every health risk is absent.
 
-| Parameter | Chosen Value | Purpose |
-| --- | --- | --- |
+- All demonstration profiles, histories, and evaluation scenarios are simulated.
+- The tests check specified software behaviour, data structure, labels, and routing. They do not clinically validate thresholds or guidance.
+- Source presence is checked automatically, but human review is required to decide whether a source supports a particular use.
+- Input validation handles supported typed and imported values. Broader runtime handling of malformed or corrupted stored data needs further hardening.
+- Local storage has no durable backup, recovery, or full access-control model.
+- The system prepares messages and handovers but does not transmit them.
+- The emergency tree is intentionally limited and contains clearly labelled `Demo copy` content.
+
+## Next steps
+
+1. Have clinicians and flight-medicine specialists review thresholds, contexts, and guidance.
+2. Define a pre-registered evaluation using suitable research or analogue data, with clearly scoped questions.
+3. Extend evaluation of slow changes and add a pre-registered “first warning” metric that treats an amber or red result as a warning.
+4. Test the workflow with representative users under simulated time pressure and communication delay.
+5. Harden invalid-data handling, storage recovery, emergency-session persistence, and offline deployment behaviour.
+6. Validate any future hardware integration, identity/access model, and communications interface on the target operational environment.
+
+## Run locally
+
+```bash
+git clone https://github.com/Maazin2007/ARGUS.git
+cd ARGUS
+npm install
+npm run dev
+```
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Run the local development server |
+| `npm test` | Run the test suite |
+| `npm run lint` | Check style and common errors |
+| `npm run build` | Build the production application |
+| `npm run generate` | Regenerate seeded demo data |
+| `npm run evaluate` | Regenerate simulated-evaluation results |
+
+Before changing rules or data, run `npm run lint`, `npm test`, and `npm run build`. Generated result files should be regenerated by scripts rather than edited manually.
+
+## Team and disclosure
+
+**Team SpaceRangers:** Shail, Ihsan, Arnav, Angad, Maazin, and James.
+
+The project’s [coding standards](https://github.com/Maazin2007/ARGUS/blob/main/plan/CODING_STANDARDS.md), [AI-use log](https://github.com/Maazin2007/ARGUS/blob/main/plan/AI_USE.md), and [pitch materials](https://github.com/Maazin2007/ARGUS/tree/presentation/presentations) provide further detail.
